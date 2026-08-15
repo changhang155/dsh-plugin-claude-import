@@ -53,6 +53,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/<your-account>/dsh-plugin-claude-import.git"
+    "url": "git+https://github.com/changhang155/dsh-plugin-claude-import.git"
   }
 }

@@ -2,7 +2,7 @@
 
 Import [Claude Code](https://docs.anthropic.com/en/docs/claude-code) sessions (`~/.claude/projects/*.jsonl`) into [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) as **continuable context** — an auto-summary chain, the last task, the file footprint, and the tail state — rather than an event replay.
 
-The plugin is the DSH-native port of [claude-code-to-dsh](https://github.com/deepseek-ai/claude-code-to-dsh) (a zero-dependency Python CLI that produces the same seed / markdown documents).
+The plugin is the DSH-native port of [claude-code-to-dsh](https://github.com/changhang155/claude-code-to-dsh) (a zero-dependency Python CLI that produces the same seed / markdown documents).
 
 ## Features
 
@@ -52,7 +52,7 @@ Restart `dsh web`.
 No build step is required (plain JS), so a git install works without a `prepare` script:
 
 ```sh
-dsh plugin --profile web add github:<you>/dsh-plugin-claude-import#<sha>
+dsh plugin --profile web add github:changhang155/dsh-plugin-claude-import#<sha>
 ```
 
 If pnpm refuses to run scripts, allow the build in the profile's `pnpm-workspace.yaml` (`allowBuilds: dsh-plugin-claude-import: true`) and re-run the add.
@@ -89,7 +89,7 @@ The import is heuristic: session titles come from Claude's `ai-title` / `summary
 ## Development
 
 ```sh
-git clone https://github.com/<you>/dsh-plugin-claude-import
+git clone https://github.com/changhang155/dsh-plugin-claude-import
 cd dsh-plugin-claude-import
 npm test            # node --test tests/ (no dependencies)
 node --check lib/index.js lib/client.js lib/parse.js

@@ -2,7 +2,7 @@
 
 把 [Claude Code](https://docs.anthropic.com/en/docs/claude-code) 的会话(`~/.claude/projects/*.jsonl`)导入 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness),提取成**可续接的上下文**——自动摘要链、最后任务、动过的文件、尾部状态——而不是逐事件回放。
 
-本插件是 [claude-code-to-dsh](https://github.com/deepseek-ai/claude-code-to-dsh)(零依赖 Python CLI,产出同样的 seed / markdown 文档)的 DSH 原生移植。
+本插件是 [claude-code-to-dsh](https://github.com/changhang155/claude-code-to-dsh)(零依赖 Python CLI,产出同样的 seed / markdown 文档)的 DSH 原生移植。
 
 ## 功能
 
@@ -52,7 +52,7 @@ pnpm add dsh-plugin-claude-import
 纯 JS 无构建步骤,git 安装无需 `prepare` 脚本:
 
 ```sh
-dsh plugin --profile web add github:<you>/dsh-plugin-claude-import#<sha>
+dsh plugin --profile web add github:changhang155/dsh-plugin-claude-import#<sha>
 ```
 
 若 pnpm 拒绝执行脚本,在 profile 的 `pnpm-workspace.yaml` 里放行(`allowBuilds: dsh-plugin-claude-import: true`)后重新 add。
@@ -89,7 +89,7 @@ DeepSeek Harness 处于 developer preview——**会有破坏性变更**。本�
 ## 开发
 
 ```sh
-git clone https://github.com/<you>/dsh-plugin-claude-import
+git clone https://github.com/changhang155/dsh-plugin-claude-import
 cd dsh-plugin-claude-import
 npm test            # node --test tests/(零依赖)
 node --check lib/index.js lib/client.js lib/parse.js
