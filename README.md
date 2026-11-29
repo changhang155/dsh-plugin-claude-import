@@ -63,6 +63,24 @@ The plugin uses `@deepseek-ai/cordis`, `@deepseek-ai/dsh-tools`, and `@deepseek-
 
 It also injects the Host services `workspaceRegistry` and `sessionController`. Those ship with the DSH composition rather than as installable peers, so no extra package is needed — but a profile that omits either service keeps the plugin unmounted (cordis waits for every injected service).
 
+### Configuration
+
+| Field | Default | Meaning |
+|---|---|---|
+| `projectsRoot` | `~/.claude/projects` | Root both tools scan for session JSONL. A leading `~` is expanded. |
+
+Point it elsewhere when your sessions live on another machine, in a backup, or on a mounted drive — the bundle patch takes the value directly:
+
+```yaml
+# your profile's cordis.patch.yml — target the row the bundle already inserted
+- id: claude-import
+  name: 'dsh-plugin-claude-import'
+  config:
+    projectsRoot: /mnt/backup/claude-projects
+```
+
+`claude_session_list` additionally accepts a per-call `projectsRoot`, which overrides the configured value for that call only; `claude_session_import` accepts a literal `.jsonl` path, so a one-off import outside the configured root works without changing configuration.
+
 ## Usage
 
 **From the agent:** ask for the list, then import:

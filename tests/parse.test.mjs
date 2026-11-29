@@ -15,6 +15,8 @@ import os from "node:os";
 import path from "node:path";
 import {
   decodeProjectKey,
+  defaultProjectsRoot,
+  resolveProjectsRoot,
   listSessionFiles,
   parseSession,
   resolveSessionFile,
@@ -181,4 +183,12 @@ test("parseSession: a title never exceeds the sidebar budget", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("resolveProjectsRoot: config value, ~ expansion, and default", () => {
+  assert.equal(resolveProjectsRoot(undefined), defaultProjectsRoot());
+  assert.equal(resolveProjectsRoot("   "), defaultProjectsRoot());
+  assert.equal(resolveProjectsRoot("/mnt/backup/claude"), "/mnt/backup/claude");
+  assert.equal(resolveProjectsRoot("~/backups/claude"), path.join(os.homedir(), "backups", "claude"));
+  assert.equal(resolveProjectsRoot("~"), os.homedir());
 });

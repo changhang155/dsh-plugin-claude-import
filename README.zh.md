@@ -63,6 +63,24 @@ dsh plugin --profile web add github:changhang155/dsh-plugin-claude-import#<sha>
 
 插件还注入 Host 服务 `workspaceRegistry` 与 `sessionController`。它们随 DSH 组合提供,不是可安装的 peer,因此无需额外装包;但如果某个 profile 缺少其中任一服务,cordis 会让插件保持未挂载状态(它会等待所有注入的服务)。
 
+### 配置
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `projectsRoot` | `~/.claude/projects` | 两个工具扫描会话 JSONL 的根目录;开头的 `~` 会被展开。 |
+
+如果会话在另一台机器、备份或挂载盘上,在 bundle patch 里直接指定:
+
+```yaml
+# your profile's cordis.patch.yml — target the row the bundle already inserted
+- id: claude-import
+  name: 'dsh-plugin-claude-import'
+  config:
+    projectsRoot: /mnt/backup/claude-projects
+```
+
+`claude_session_list` 仍支持单次调用的 `projectsRoot`,仅覆盖当次调用;`claude_session_import` 接受完整 `.jsonl` 路径,因此一次性导入配置根之外的会话无需改配置。
+
 ## 用法
 
 **对 agent 说:**

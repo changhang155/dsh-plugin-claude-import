@@ -157,3 +157,28 @@ hostTest("an unknown session id is rejected before any service call", async () =
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+hostTest("a configured projectsRoot is the default for both tools", async () => {
+  const a = makeFixture();
+  const b = makeFixture();
+  try {
+    const { ctx, tools } = fakeCtx();
+    apply(ctx, { projectsRoot: a.root });
+
+    const listed = await tools.get("claude_session_list").execute({});
+    assert.equal(listed.count, 1);
+    assert.equal(listed.sessions[0].project, a.project);
+
+    // A per-call root still overrides the configured one.
+    const other = await tools.get("claude_session_list").execute({ projectsRoot: b.root });
+    assert.equal(other.count, 1);
+    assert.equal(other.sessions[0].project, b.project);
+
+    // Import resolves an id prefix inside the configured root, not ~/.claude.
+    const imported = await tools.get("claude_session_import").execute({ sessionId: SESSION_ID.slice(0, 8) });
+    assert.equal(imported.project, a.project);
+  } finally {
+    rmSync(a.root, { recursive: true, force: true });
+    rmSync(b.root, { recursive: true, force: true });
+  }
+});
