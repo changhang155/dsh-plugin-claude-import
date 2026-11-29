@@ -67,7 +67,10 @@ function fakeCtx({ promptFails = false } = {}) {
       },
       prompt: async (request, signal) => {
         calls.prompted.push({ request, signal });
-        if (promptFails) throw new Error("agent busy");
+        // true: every attempt fails; "once": only the first attempt fails.
+        if (promptFails === true || (promptFails === "once" && calls.prompted.length === 1)) {
+          throw new Error("agent busy");
+        }
         return { accepted: true };
       },
     },
@@ -129,15 +132,41 @@ hostTest("createSession creates the Workspace, the Session, and delivers the see
   }
 });
 
-hostTest("a rejected prompt still reports the created Session", async () => {
+hostTest("a rejected prompt is retried, then reported instead of claimed", async () => {
   const { root, file } = makeFixture();
   try {
-    const { ctx, tools } = fakeCtx({ promptFails: true });
+    const { ctx, tools, calls } = fakeCtx({ promptFails: true });
     apply(ctx);
-    const result = await tools.get("claude_session_import").execute({ sessionId: file, createSession: true });
+    const tool = tools.get("claude_session_import");
+    const result = await tool.execute({ sessionId: file, createSession: true });
+
     assert.equal(result.sessionCreated, true);
     assert.equal(result.newSessionId, "session-new");
     assert.equal(result.promptDelivered, false);
+    assert.match(result.promptError, /agent busy/);
+
+    // One retry, reusing the requestId so a late-arriving success deduplicates.
+    assert.equal(calls.prompted.length, 2);
+    assert.equal(calls.prompted[0].request.requestId, calls.prompted[1].request.requestId);
+
+    // The rendered answer must not read as success.
+    const rendered = tool.output.render({}, result)[0].text;
+    assert.match(rendered, /投递失败/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+hostTest("a single transient rejection is absorbed by the retry", async () => {
+  const { root, file } = makeFixture();
+  try {
+    const { ctx, tools, calls } = fakeCtx({ promptFails: "once" });
+    apply(ctx);
+    const result = await tools.get("claude_session_import").execute({ sessionId: file, createSession: true });
+
+    assert.equal(result.promptDelivered, true);
+    assert.equal(result.promptError, undefined);
+    assert.equal(calls.prompted.length, 2);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
