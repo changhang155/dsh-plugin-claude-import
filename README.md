@@ -61,6 +61,10 @@ If pnpm refuses to run scripts, allow the build in the profile's `pnpm-workspace
 
 The plugin uses `@deepseek-ai/cordis`, `@deepseek-ai/dsh-tools`, and `@deepseek-ai/schemastery` as peers, resolved from the dsh installation. When installing into a fresh profile, ensure those are present (the web profile already bundles them; a bare profile may need `pnpm add` of the peers or symlinks to the dsh install's `node_modules/@deepseek-ai`).
 
+The panel reads the session list over a Host route (`GET /api/claude-import/sessions`) and shows
+the sessions with their resolved titles, project and message counts, so you pick one instead of
+typing an id. The route is served by the same composition that runs the tools.
+
 It also injects the Host services `workspaceRegistry` and `sessionController`. Those ship with the DSH composition rather than as installable peers, so no extra package is needed — but a profile that omits either service keeps the plugin unmounted (cordis waits for every injected service).
 
 ### Configuration
@@ -103,7 +107,7 @@ The tool `claude_session_import` accepts:
 | `format` | `seed` (default) or `markdown` |
 | `createSession` | create a new DSH session in the Claude project dir and deliver the context as its first message |
 
-**From the Web GUI:** click **Claude 导入** in the conversation header, optionally type a session id, and press 导入. A new session is created and opened; its agent reports the title, touched files, and open threads.
+**From the Web GUI:** click **Import from Claude** in the conversation header, optionally type a session id, and press 导入. A new session is created and opened; its agent reports the title, touched files, and open threads.
 
 ## Compatibility
 

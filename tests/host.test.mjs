@@ -51,9 +51,14 @@ function makeFixture() {
 /** A ctx that satisfies the declared injections and records every call. */
 function fakeCtx({ promptFails = false } = {}) {
   const tools = new Map();
+  const routes = [];
   const calls = { workspaces: [], created: [], prompted: [], renamed: [] };
   const ctx = {
     tools: { register: (tool) => tools.set(tool.name, tool) },
+    // apply() registers the list route through the connection seam
+    inject: (_names, callback) => callback(ctx),
+    effect: (fn) => fn(),
+    connection: { fetch: { register: (route) => { routes.push(route); return () => {}; } } },
     workspaceRegistry: {
       create: async (dir) => {
         calls.workspaces.push(dir);
@@ -79,7 +84,7 @@ function fakeCtx({ promptFails = false } = {}) {
       },
     },
   };
-  return { ctx, tools, calls };
+  return { ctx, tools, calls, routes };
 }
 
 hostTest("inject declares exactly the 0.2.x Host services", () => {
@@ -216,5 +221,28 @@ hostTest("a configured projectsRoot is the default for both tools", async () => 
   } finally {
     rmSync(a.root, { recursive: true, force: true });
     rmSync(b.root, { recursive: true, force: true });
+  }
+});
+
+hostTest("the list route serves selectable sessions for the panel", async () => {
+  const { root, project } = makeFixture();
+  try {
+    const { ctx, routes } = fakeCtx();
+    apply(ctx, { projectsRoot: root });
+    assert.equal(routes.length, 1, "one route should be registered");
+    assert.equal(routes[0].path, "/api/claude-import/sessions");
+
+    const response = await routes[0].fetch(new Request("http://host/api/claude-import/sessions"));
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.ok(Array.isArray(body.sessions));
+    assert.equal(body.sessions.length, 1);
+    const [row] = body.sessions;
+    assert.equal(row.id.length, 8);
+    assert.equal(row.project, project);
+    assert.ok(row.title.length > 0);
+    assert.equal(row.userMessages, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
