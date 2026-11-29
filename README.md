@@ -73,6 +73,10 @@ It also injects the Host services `workspaceRegistry` and `sessionController`. T
 |---|---|---|
 | `projectsRoot` | `~/.claude/projects` | Root both tools scan for session JSONL. A leading `~` is expanded. |
 
+Sessions are classified by the `entrypoint` Claude records on its rows: `desktop`
+(`claude-desktop`), `cli`, or `sdk`. `claude_session_list` takes a `source` filter, and the panel
+lists Desktop sessions by default with a toggle for the others.
+
 Titles come from the session itself, best source first: the real title Claude Desktop records
 for that session (joined from `claude-code-sessions/*/local_*.json` by `cliSessionId`), an
 `ai-title` row, a `summary` row, or the first user prompt with greetings and fork preambles

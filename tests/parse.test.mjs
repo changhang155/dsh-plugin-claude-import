@@ -299,3 +299,19 @@ test("readLocalTitles: reads cliSessionId → title from Desktop metadata", () =
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("parseSession: classifies the surface that created the session", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const mk = (name, entrypoint) =>
+      writeSession(root, "-Users-ch-x", name, [
+        { type: "user", entrypoint, message: { content: "hello there friend" }, timestamp: "2026-08-11T10:00:00Z" },
+      ]);
+    assert.equal(parseSession(mk("e1.jsonl", "claude-desktop")).source, "desktop");
+    assert.equal(parseSession(mk("e2.jsonl", "cli")).source, "cli");
+    assert.equal(parseSession(mk("e3.jsonl", "sdk-ts")).source, "sdk");
+    assert.equal(parseSession(mk("e4.jsonl", undefined)).source, "unknown");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
