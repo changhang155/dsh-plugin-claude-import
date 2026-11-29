@@ -149,3 +149,36 @@ test("decodeProjectKey: joins segments when nothing exists", () => {
   assert.equal(decodeProjectKey("-Users-ch-nonexistent-zzz"), "/Users/ch/nonexistent/zzz");
   assert.equal(decodeProjectKey("simple"), "/simple");
 });
+
+test("parseSession: a compact-summary row never becomes the title or the tail", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const blob = "This session is being continued from a previous conversation. " + "x".repeat(500);
+    const file = writeSession(root, "-Users-ch-x", "dddd1111.jsonl", [
+      { type: "user", isCompactSummary: true, message: { content: blob }, timestamp: "2026-08-05T10:00:00Z" },
+      { type: "user", message: { content: "现在继续修 staging 的启动脚本" }, timestamp: "2026-08-05T10:01:00Z" },
+    ]);
+    const info = parseSession(file);
+    assert.equal(info.compactSummaryCount, 1);
+    assert.equal(info.userMessages, 2); // still a user row, still counted
+    assert.equal(info.title, "现在继续修 staging 的启动脚本");
+    assert.equal(info.firstUserPrompt, "现在继续修 staging 的启动脚本");
+    assert.deepEqual(info.lastUserMessages, ["现在继续修 staging 的启动脚本"]); // blob excluded
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parseSession: a title never exceeds the sidebar budget", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const file = writeSession(root, "-Users-ch-x", "eeee2222.jsonl", [
+      { type: "user", message: { content: "长".repeat(400) }, timestamp: "2026-08-06T10:00:00Z" },
+    ]);
+    const info = parseSession(file);
+    assert.equal(info.title.length, 120);
+    assert.equal(info.title, "长".repeat(120));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
