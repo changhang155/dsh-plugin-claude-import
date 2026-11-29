@@ -13,7 +13,7 @@ The plugin is the DSH-native port of [claude-code-to-dsh](https://github.com/cha
 
 ## Requirements
 
-- `dsh` ≥ `0.1.0-rc.6` (npm: `npx @deepseek-ai/dsh web`), Node.js ≥ 18.
+- `dsh` ≥ `0.2.2-rc.5` (npm: `npx @deepseek-ai/dsh web`), Node.js ≥ 24.9 (the version the DSH runtime itself requires).
 - A local Claude Code installation with sessions under `~/.claude/projects` (the plugin reads them from the dsh host process).
 
 ## Installation
@@ -59,7 +59,57 @@ If pnpm refuses to run scripts, allow the build in the profile's `pnpm-workspace
 
 ### Peer dependencies
 
-The plugin uses `@deepseek-ai/cordis`, `@deepseek-ai/dsh-tools`, `@deepseek-ai/dsh-host-apiproxy`, and `@deepseek-ai/schemastery` as peers, resolved from the dsh installation. When installing into a fresh profile, ensure those are present (the web profile already bundles them; a bare profile may need `pnpm add` of the peers or symlinks to the dsh install's `node_modules/@deepseek-ai`).
+The plugin uses `@deepseek-ai/cordis`, `@deepseek-ai/dsh-tools`, and `@deepseek-ai/schemastery` as peers, resolved from the dsh installation. When installing into a fresh profile, ensure those are present (the web profile already bundles them; a bare profile may need `pnpm add` of the peers or symlinks to the dsh install's `node_modules/@deepseek-ai`).
+
+The panel reads the session list over a Host route (`GET /api/claude-import/sessions`) and shows
+the sessions with their resolved titles, project and message counts, so you pick one instead of
+typing an id. The route is served by the same composition that runs the tools.
+
+It also injects the Host services `workspaceRegistry` and `sessionController`. Those ship with the DSH composition rather than as installable peers, so no extra package is needed — but a profile that omits either service keeps the plugin unmounted (cordis waits for every injected service).
+
+### Configuration
+
+| Field | Default | Meaning |
+|---|---|---|
+| `projectsRoot` | `~/.claude/projects` | Root both tools scan for session JSONL. A leading `~` is expanded. |
+
+Sessions are classified by the `entrypoint` Claude records on its rows: `desktop`
+(`claude-desktop`), `cli`, or `sdk`. `claude_session_list` takes a `source` filter, and the panel
+lists Desktop sessions by default with a toggle for the others.
+
+Titles come from the session itself, best source first: the real title Claude Desktop records
+for that session (joined from `claude-code-sessions/*/local_*.json` by `cliSessionId`), an
+`ai-title` row, a `summary` row, or the first user prompt with greetings and fork preambles
+stripped. CLI-only sessions have no Desktop metadata, so they fall back to the prompt.
+
+Point it elsewhere when your sessions live on another machine, in a backup, or on a mounted drive — the bundle patch takes the value directly:
+
+```yaml
+# your profile's cordis.patch.yml — target the row the bundle already inserted
+- id: claude-import
+  name: 'dsh-plugin-claude-import'
+  config:
+    projectsRoot: /mnt/backup/claude-projects
+```
+
+### Delete a DSH session
+
+Right-click any Session in the sidebar and choose **Delete session…**. DSH has no delete
+operation, only Archive, so deletion is a sequence that uses the Host's own state changes:
+
+1. rename the Session to `(deleted)`, so any row still on screen says what it is
+2. archive it — `archiveSession(id, { stopActivity: true })` — the durable archive set that
+   removes the row from the visible list and stops running work
+3. remove the log, the projection-cache row, and the Workspace membership
+4. at the next start, unarchive any archived id whose log is gone, so the archived view never
+   offers a deleted Session as restorable
+
+Archiving through the Host before removing files is what keeps a live Session from lingering as
+a ghost row until the next restart. Sessions that belong to no Workspace have
+no delete affordance in the UI at all, which is what this covers. The Host route is
+`POST /api/claude-import/delete-session` with `{ sessionId }`.
+
+`claude_session_list` additionally accepts a per-call `projectsRoot`, which overrides the configured value for that call only; `claude_session_import` accepts a literal `.jsonl` path, so a one-off import outside the configured root works without changing configuration.
 
 ## Usage
 
@@ -78,11 +128,13 @@ The tool `claude_session_import` accepts:
 | `format` | `seed` (default) or `markdown` |
 | `createSession` | create a new DSH session in the Claude project dir and deliver the context as its first message |
 
-**From the Web GUI:** click **Claude 导入** in the conversation header, optionally type a session id, and press 导入. A new session is created and opened; its agent reports the title, touched files, and open threads.
+**From the Web GUI:** click **Import from Claude** in the conversation header, optionally type a session id, and press 导入. A new session is created and opened; its agent reports the title, touched files, and open threads.
 
 ## Compatibility
 
-DeepSeek Harness is in developer preview — **compatibility-breaking changes are expected**. This plugin targets the `0.1.0-rc.6` npm line (peer ranges use `^0.1.0-rc.6`). If a later rc breaks the client contract (`window.__ModuleLoader__` / slot injection), update the plugin or pin your dsh version.
+DeepSeek Harness is in developer preview — **compatibility-breaking changes are expected**. This plugin targets the `0.2.x` line (peer ranges use `^0.2.2-rc.5`) and is verified against `0.2.2-rc.5`.
+
+`0.2.0` is a breaking release for a breaking DSH: the `apiProxy` service and the `@deepseek-ai/dsh-host-apiproxy` package it came from ended at DSH `0.1.1-rc.2`, so `createSession=true` now drives `ctx.workspaceRegistry.create()` plus `ctx.sessionController.create()` / `.prompt()` in process. The client contract (`window.__ModuleLoader__` and the `conversation.session.header.actions` slot) did not change, so the browser half is untouched. Install `0.1.0` for DSH `0.1.x`; the git tag keeps it.
 
 The import is heuristic: session titles come from Claude's `ai-title` / `summary` rows; the "touched files" list only covers Write/Edit (and Read) tool calls; local-command-mode sessions (mostly command injection) are detected and annotated rather than misread as conversation.
 
@@ -100,6 +152,7 @@ Layout:
 - `lib/index.js` — host half: registers the two agent tools (`defineTool` from `@deepseek-ai/dsh-tools`).
 - `lib/client.js` — client half: the Web GUI dock (loaded via the client runner).
 - `lib/parse.js` — pure-Node Claude Code JSONL parser (no dependencies).
+- `tests/host.test.mjs` — drives the tools through a fake `ctx` to pin the injected-service contract, including `createSession=true`.
 - `cordis.patch.yml` — the bundle patch layer that activates the plugin.
 
 ## License

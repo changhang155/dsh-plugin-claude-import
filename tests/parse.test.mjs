@@ -15,6 +15,9 @@ import os from "node:os";
 import path from "node:path";
 import {
   decodeProjectKey,
+  defaultProjectsRoot,
+  readLocalTitles,
+  resolveProjectsRoot,
   listSessionFiles,
   parseSession,
   resolveSessionFile,
@@ -148,4 +151,167 @@ test("resolveSessionFile: full id, 8-char prefix, path, and misses", () => {
 test("decodeProjectKey: joins segments when nothing exists", () => {
   assert.equal(decodeProjectKey("-Users-ch-nonexistent-zzz"), "/Users/ch/nonexistent/zzz");
   assert.equal(decodeProjectKey("simple"), "/simple");
+});
+
+test("parseSession: a compact-summary row never becomes the title or the tail", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const blob = "This session is being continued from a previous conversation. " + "x".repeat(500);
+    const file = writeSession(root, "-Users-ch-x", "dddd1111.jsonl", [
+      { type: "user", isCompactSummary: true, message: { content: blob }, timestamp: "2026-08-05T10:00:00Z" },
+      { type: "user", message: { content: "现在继续修 staging 的启动脚本" }, timestamp: "2026-08-05T10:01:00Z" },
+    ]);
+    const info = parseSession(file);
+    assert.equal(info.compactSummaryCount, 1);
+    assert.equal(info.userMessages, 2); // still a user row, still counted
+    assert.equal(info.title, "现在继续修 staging 的启动脚本");
+    assert.equal(info.firstUserPrompt, "现在继续修 staging 的启动脚本");
+    assert.deepEqual(info.lastUserMessages, ["现在继续修 staging 的启动脚本"]); // blob excluded
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parseSession: a title never exceeds the sidebar budget", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const file = writeSession(root, "-Users-ch-x", "eeee2222.jsonl", [
+      { type: "user", message: { content: "长".repeat(400) }, timestamp: "2026-08-06T10:00:00Z" },
+    ]);
+    const info = parseSession(file);
+    assert.equal(info.title.length, 120);
+    assert.ok(info.title.endsWith("…"), "a truncated title should say so");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("resolveProjectsRoot: config value, ~ expansion, and default", () => {
+  assert.equal(resolveProjectsRoot(undefined), defaultProjectsRoot());
+  assert.equal(resolveProjectsRoot("   "), defaultProjectsRoot());
+  assert.equal(resolveProjectsRoot("/mnt/backup/claude"), "/mnt/backup/claude");
+  assert.equal(resolveProjectsRoot("~/backups/claude"), path.join(os.homedir(), "backups", "claude"));
+  assert.equal(resolveProjectsRoot("~"), os.homedir());
+});
+
+test("parseSession: a session with nothing typed is named after its directory", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const file = writeSession(root, "-srv-projects-QuantBench", "ffff3333-0000-0000-0000-000000000003.jsonl", [
+      { type: "user", cwd: "/srv/projects/QuantBench", isCompactSummary: true, message: { content: "brief ".repeat(200) }, timestamp: "2026-08-07T10:00:00Z" },
+    ]);
+    const info = parseSession(file);
+    assert.equal(info.title, "QuantBench");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parseSession: a root-level session falls back to its id", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const file = writeSession(root, "-", "abab4444-0000-0000-0000-000000000004.jsonl", [
+      { type: "user", cwd: "/", isCompactSummary: true, message: { content: "brief" }, timestamp: "2026-08-07T10:00:00Z" },
+    ]);
+    const info = parseSession(file);
+    assert.equal(info.title, "abab4444");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parseSession: a greeting is dropped and the first real sentence wins", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const file = writeSession(root, "-Users-ch-x", "abcd5555.jsonl", [
+      {
+        type: "user",
+        message: { content: "howdy! We have been setting up a cleanroom space. I wanted to split it onto a new thread, so I brought it here." },
+        timestamp: "2026-08-08T10:00:00Z",
+      },
+    ]);
+    const info = parseSession(file);
+    assert.equal(info.title, "We have been setting up a cleanroom space.");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parseSession: a one-word greeting is still a usable title", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const file = writeSession(root, "-Users-ch-x", "abcd6666.jsonl", [
+      { type: "user", message: { content: "hi" }, timestamp: "2026-08-08T10:00:00Z" },
+    ]);
+    assert.equal(parseSession(file).title, "hi");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parseSession: forked-session preamble is stripped from the title", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const file = writeSession(root, "-Users-ch-x", "abcd7777.jsonl", [
+      {
+        type: "user",
+        message: { content: "Task (from the session that started this one): Background (from the session that started this one): Jei directs a small team." },
+        timestamp: "2026-08-09T10:00:00Z",
+      },
+    ]);
+    const info = parseSession(file);
+    assert.equal(info.title, "Jei directs a small team.");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parseSession: a Claude Desktop title beats every reconstruction", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const file = writeSession(root, "-Users-ch-x", "abcd8888.jsonl", [
+      { type: "user", message: { content: "howdy! something long enough to be a sentence." }, timestamp: "2026-08-10T10:00:00Z" },
+    ]);
+    const info = parseSession(file, undefined, {
+      localTitles: new Map([["abcd8888", "Expert grouping in MoE design"]]),
+    });
+    assert.equal(info.title, "Expert grouping in MoE design");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("readLocalTitles: reads cliSessionId → title from Desktop metadata", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-claude-meta-"));
+  try {
+    const nested = path.join(root, "ws", "sub");
+    mkdirSync(nested, { recursive: true });
+    writeFileSync(
+      path.join(nested, "local_abc.json"),
+      JSON.stringify({ cliSessionId: "1234abcd-0000", title: "Cleanroom space setup" }),
+    );
+    writeFileSync(path.join(nested, "local_bad.json"), "not json");
+    writeFileSync(path.join(nested, "other.json"), JSON.stringify({ cliSessionId: "x", title: "ignored" }));
+    const titles = readLocalTitles([root]);
+    assert.equal(titles.get("1234abcd-0000"), "Cleanroom space setup");
+    assert.equal(titles.size, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parseSession: classifies the surface that created the session", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const mk = (name, entrypoint) =>
+      writeSession(root, "-Users-ch-x", name, [
+        { type: "user", entrypoint, message: { content: "hello there friend" }, timestamp: "2026-08-11T10:00:00Z" },
+      ]);
+    assert.equal(parseSession(mk("e1.jsonl", "claude-desktop")).source, "desktop");
+    assert.equal(parseSession(mk("e2.jsonl", "cli")).source, "cli");
+    assert.equal(parseSession(mk("e3.jsonl", "sdk-ts")).source, "sdk");
+    assert.equal(parseSession(mk("e4.jsonl", undefined)).source, "unknown");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
