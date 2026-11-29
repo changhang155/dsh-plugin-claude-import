@@ -303,3 +303,26 @@ hostTest("the delete route removes a session, its cache row, and its membership"
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+hostTest("startup drops archive tombstones whose session log is gone", async () => {
+  const home = mkdtempSync(path.join(os.tmpdir(), "dsh-reconcile-"));
+  const previous = process.env.DSH_HOME;
+  const gone = "session-99999999-8888-7777-6666-555544443333";
+  const kept = "session-12121212-3434-5656-7878-909090909090";
+  try {
+    process.env.DSH_HOME = home;
+    mkdirSync(path.join(home, "sessions", "--proj--", kept), { recursive: true });
+    const unarchived = [];
+    const { ctx } = fakeCtx();
+    ctx.workspaceRegistry.archivedSessionIds = [gone, kept];
+    ctx.workspaceRegistry.unarchiveSession = async (id) => { unarchived.push(id); };
+
+    apply(ctx);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(unarchived, [gone], "only the missing session loses its tombstone");
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previous;
+    rmSync(home, { recursive: true, force: true });
+  }
+});
