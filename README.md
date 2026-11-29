@@ -95,8 +95,11 @@ Point it elsewhere when your sessions live on another machine, in a backup, or o
 ### Delete a DSH session
 
 Right-click any Session in the sidebar and choose **Delete session…**. DSH itself only offers
-Archive (which hides a Session); this removes the log, its projection-cache row, and its
-membership in every Workspace, after a confirmation. Sessions that belong to no Workspace have
+Archive (which hides a Session), so deletion runs that host operation first —
+`archiveSession(id, { stopActivity: true })`, the durable archive set that removes the row from
+the visible list — and then removes the log, its projection-cache row, and its Workspace
+membership. Archiving through the Host rather than deleting underneath it is what keeps a live
+Session from lingering as a ghost row until the next restart. Sessions that belong to no Workspace have
 no delete affordance in the UI at all, which is what this covers. The Host route is
 `POST /api/claude-import/delete-session` with `{ sessionId }`.
 

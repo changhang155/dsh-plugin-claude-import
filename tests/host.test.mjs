@@ -52,7 +52,7 @@ function makeFixture() {
 function fakeCtx({ promptFails = false } = {}) {
   const tools = new Map();
   const routes = [];
-  const calls = { workspaces: [], created: [], prompted: [], renamed: [] };
+  const calls = { workspaces: [], created: [], prompted: [], renamed: [], archived: [] };
   const ctx = {
     tools: { register: (tool) => tools.set(tool.name, tool) },
     // apply() registers the list route through the connection seam
@@ -60,10 +60,8 @@ function fakeCtx({ promptFails = false } = {}) {
     effect: (fn) => fn(),
     webServer: { register: (route) => { routes.push(route); return () => {}; } },
     workspaceRegistry: {
-      create: async (dir) => {
-        calls.workspaces.push(dir);
-        return { id: "ws-1", path: dir };
-      },
+      create: async (dir) => { calls.workspaces.push(dir); return { id: "ws-1", path: dir }; },
+      archiveSession: async (sessionId, options) => { calls.archived.push({ sessionId, options }); },
     },
     sessionController: {
       create: async (request) => {
@@ -263,7 +261,7 @@ hostTest("the delete route removes a session, its cache row, and its membership"
       JSON.stringify({ tables: { workspaces: { w1: { path: "/p", sessionIds: [id, "session-aaaa"] } } } }),
     );
 
-    const { ctx, routes } = fakeCtx();
+    const { ctx, routes, calls } = fakeCtx();
     apply(ctx);
     const route = routes.find((r) => r.path === "/api/claude-import/delete-session");
     assert.ok(route, "the delete route should be registered");
@@ -287,6 +285,8 @@ hostTest("the delete route removes a session, its cache row, and its membership"
     await route.handler(req, res);
     assert.equal(res.statusCode, 200);
     assert.equal(JSON.parse(res.body).ok, true);
+    assert.equal(calls.archived.length, 1, "the session should be archived through the Host first");
+    assert.deepEqual(calls.archived[0].options, { stopActivity: true });
 
     assert.equal(existsSync(path.join(home, "sessions", "--proj--", id)), false);
     assert.equal(existsSync(path.join(home, "storages", "session_projcache", "sessions", `${id}.json`)), false);
