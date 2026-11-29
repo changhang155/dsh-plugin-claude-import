@@ -25,7 +25,8 @@ function stubs(spec) {
     };
   }
   if (spec === "@deepseek-ai/dsh-client-ui-primitives") {
-    return { IconFolderOpenOutline16: () => null };
+    // Deliberately empty: the icon must be optional, not a hard dependency.
+    return {};
   }
   throw new Error(`unexpected require("${spec}") — add a stub`);
 }
@@ -36,14 +37,22 @@ function load() {
   return registration.factory(stubs);
 }
 
+function loadWith(React) {
+  return registration.factory((spec) => {
+    if (spec === "react") return React;
+    if (spec === "@deepseek-ai/dsh-client-ui-primitives") return {};
+    throw new Error("unexpected " + spec);
+  });
+}
+
 test("the bundle registers under the package name", () => {
   const mod = load();
   assert.equal(typeof mod.apply, "function");
 });
 
-test("the client half injects the locale service", () => {
+test("the client half injects only the slot service it needs to register", () => {
   const mod = load();
-  assert.deepEqual([...mod.inject].sort(), ["locale", "sessions", "slots"]);
+  assert.deepEqual([...mod.inject], ["slots"]);
 });
 
 test("en and zh dictionaries cover exactly the same keys", () => {
@@ -65,6 +74,26 @@ test("the agent prompt keeps its placeholders in both languages", () => {
   const { MESSAGES } = load();
   assert.match(MESSAGES.en.prompt, /\{target\}/);
   assert.match(MESSAGES.zh.prompt, /\{target\}/);
-  assert.match(MESSAGES.en.created, /\{id\}/);
-  assert.match(MESSAGES.zh.created, /\{id\}/);
+  assert.ok(MESSAGES.en.sent && MESSAGES.zh.sent, "the acknowledgement copy must exist in both");
+});
+
+test("the slot component renders without the icon export", () => {
+  const React = {
+    createElement: (type) => ({ type }),
+    useState: () => [false, () => {}],
+    useRef: () => ({ current: false }),
+  };
+  const mod = loadWith(React);
+  const node = mod.ClaudeImportAction({});
+  // The outer div must exist even when the icon is unavailable.
+  assert.ok(node, "the action component must return an element");
+});
+
+test("a missing icon package does not break module load", () => {
+  const mod = registration.factory((spec) => {
+    if (spec === "react") return { createElement: () => null, useState: () => [false, () => {}], useRef: () => ({ current: false }) };
+    if (spec === "@deepseek-ai/dsh-client-ui-primitives") throw new Error("not materialized");
+    throw new Error("unexpected " + spec);
+  });
+  assert.equal(typeof mod.apply, "function");
 });
