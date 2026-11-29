@@ -285,6 +285,8 @@ hostTest("the delete route removes a session, its cache row, and its membership"
     await route.handler(req, res);
     assert.equal(res.statusCode, 200);
     assert.equal(JSON.parse(res.body).ok, true);
+    assert.equal(calls.renamed.length, 1, "the session is marked before removal");
+    assert.equal(calls.renamed[0].title, "(deleted)");
     assert.equal(calls.archived.length, 1, "the session should be archived through the Host first");
     assert.deepEqual(calls.archived[0].options, { stopActivity: true });
 
