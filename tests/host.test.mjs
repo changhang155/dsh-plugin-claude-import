@@ -1,0 +1,159 @@
+// Tests for lib/index.js — the Host half, driven through a fake ctx.
+// No DSH runtime is needed: the tool talks only to `tools`, `workspaceRegistry`
+// and `sessionController`, which the fake records.
+//
+// The Host half imports its peers (@deepseek-ai/dsh-tools, @deepseek-ai/schemastery),
+// so this suite self-skips on a bare clone where `npm test` must still pass.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+let host = null;
+try {
+  host = await import("../lib/index.js");
+} catch (error) {
+  host = null;
+}
+
+const NO_PEERS =
+  host === null
+    ? "skipped: install the peer dependencies (@deepseek-ai/dsh-tools, @deepseek-ai/schemastery) to run the Host tests"
+    : false;
+
+/** A host test that skips instead of failing when peers are absent. */
+const hostTest = (name, fn) => test(name, { skip: NO_PEERS }, fn);
+
+const { apply, inject } = host ?? {};
+const SESSION_ID = "dddd4444-0000-0000-0000-000000000004";
+
+/** One Claude-Code-shaped session whose cwd is a real directory. */
+function makeFixture() {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-claude-import-"));
+  const project = path.join(root, "proj");
+  mkdirSync(project, { recursive: true });
+  const dir = path.join(root, "-tmp-proj");
+  mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${SESSION_ID}.jsonl`);
+  writeFileSync(
+    file,
+    [
+      { type: "user", cwd: project, message: { content: "继续这个任务" }, timestamp: "2026-08-03T10:00:00Z" },
+      { type: "ai-title", aiTitle: "续接测试", timestamp: "2026-08-03T10:00:01Z" },
+      { type: "assistant", message: { content: [{ type: "text", text: "好。" }] }, timestamp: "2026-08-03T10:00:02Z" },
+    ].map((line) => JSON.stringify(line)).join("\n") + "\n",
+  );
+  return { root, project, file };
+}
+
+/** A ctx that satisfies the declared injections and records every call. */
+function fakeCtx({ promptFails = false } = {}) {
+  const tools = new Map();
+  const calls = { workspaces: [], created: [], prompted: [] };
+  const ctx = {
+    tools: { register: (tool) => tools.set(tool.name, tool) },
+    workspaceRegistry: {
+      create: async (dir) => {
+        calls.workspaces.push(dir);
+        return { id: "ws-1", path: dir };
+      },
+    },
+    sessionController: {
+      create: async (request) => {
+        calls.created.push(request);
+        return { sessionId: "session-new" };
+      },
+      prompt: async (request, signal) => {
+        calls.prompted.push({ request, signal });
+        if (promptFails) throw new Error("agent busy");
+        return { accepted: true };
+      },
+    },
+  };
+  return { ctx, tools, calls };
+}
+
+hostTest("inject declares exactly the 0.2.x Host services", () => {
+  // A missing injected service leaves the plugin unmounted, which is how the
+  // old `apiProxy` entry failed silently.
+  assert.deepEqual([...inject].sort(), ["sessionController", "tools", "workspaceRegistry"]);
+});
+
+hostTest("without createSession the tool only renders context", async () => {
+  const { root, file } = makeFixture();
+  try {
+    const { ctx, tools, calls } = fakeCtx();
+    apply(ctx);
+    const result = await tools.get("claude_session_import").execute({ sessionId: file });
+    assert.equal(result.sessionCreated, undefined);
+    assert.equal(result.newSessionId, undefined);
+    assert.equal(result.title, "续接测试");
+    assert.match(result.text, /继续这个任务|好。/);
+    assert.deepEqual(calls.workspaces, []);
+    assert.deepEqual(calls.created, []);
+    assert.deepEqual(calls.prompted, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+hostTest("createSession creates the Workspace, the Session, and delivers the seed", async () => {
+  const { root, project, file } = makeFixture();
+  try {
+    const { ctx, tools, calls } = fakeCtx();
+    apply(ctx);
+    const result = await tools.get("claude_session_import").execute({ sessionId: file, createSession: true });
+
+    assert.equal(result.sessionCreated, true);
+    assert.equal(result.newSessionId, "session-new");
+    assert.equal(result.workspaceId, "ws-1");
+    assert.equal(result.promptDelivered, true);
+
+    // The Claude session's cwd becomes the Workspace directory.
+    assert.deepEqual(calls.workspaces, [project]);
+    assert.deepEqual(calls.created, [{ workspaceId: "ws-1" }]);
+
+    assert.equal(calls.prompted.length, 1);
+    const { request, signal } = calls.prompted[0];
+    assert.equal(request.sessionId, "session-new");
+    assert.equal(request.mode, "queue");
+    assert.equal(request.content.length, 1);
+    assert.equal(request.content[0].type, "text");
+    assert.match(request.content[0].text, /续接测试/);
+    // 0.2.x prompt() throws on a missing signal, so the call must pass one.
+    assert.ok(signal instanceof AbortSignal);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+hostTest("a rejected prompt still reports the created Session", async () => {
+  const { root, file } = makeFixture();
+  try {
+    const { ctx, tools } = fakeCtx({ promptFails: true });
+    apply(ctx);
+    const result = await tools.get("claude_session_import").execute({ sessionId: file, createSession: true });
+    assert.equal(result.sessionCreated, true);
+    assert.equal(result.newSessionId, "session-new");
+    assert.equal(result.promptDelivered, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+hostTest("an unknown session id is rejected before any service call", async () => {
+  const { root, file } = makeFixture();
+  try {
+    const { ctx, tools, calls } = fakeCtx();
+    apply(ctx);
+    await assert.rejects(
+      () => tools.get("claude_session_import").execute({ sessionId: "zzzzzzzz", createSession: true }),
+      /找不到会话/,
+    );
+    assert.deepEqual(calls.workspaces, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

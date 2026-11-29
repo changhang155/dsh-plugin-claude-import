@@ -13,7 +13,7 @@ The plugin is the DSH-native port of [claude-code-to-dsh](https://github.com/cha
 
 ## Requirements
 
-- `dsh` ≥ `0.1.0-rc.6` (npm: `npx @deepseek-ai/dsh web`), Node.js ≥ 18.
+- `dsh` ≥ `0.2.2-rc.5` (npm: `npx @deepseek-ai/dsh web`), Node.js ≥ 24.9 (the version the DSH runtime itself requires).
 - A local Claude Code installation with sessions under `~/.claude/projects` (the plugin reads them from the dsh host process).
 
 ## Installation
@@ -59,7 +59,9 @@ If pnpm refuses to run scripts, allow the build in the profile's `pnpm-workspace
 
 ### Peer dependencies
 
-The plugin uses `@deepseek-ai/cordis`, `@deepseek-ai/dsh-tools`, `@deepseek-ai/dsh-host-apiproxy`, and `@deepseek-ai/schemastery` as peers, resolved from the dsh installation. When installing into a fresh profile, ensure those are present (the web profile already bundles them; a bare profile may need `pnpm add` of the peers or symlinks to the dsh install's `node_modules/@deepseek-ai`).
+The plugin uses `@deepseek-ai/cordis`, `@deepseek-ai/dsh-tools`, and `@deepseek-ai/schemastery` as peers, resolved from the dsh installation. When installing into a fresh profile, ensure those are present (the web profile already bundles them; a bare profile may need `pnpm add` of the peers or symlinks to the dsh install's `node_modules/@deepseek-ai`).
+
+It also injects the Host services `workspaceRegistry` and `sessionController`. Those ship with the DSH composition rather than as installable peers, so no extra package is needed — but a profile that omits either service keeps the plugin unmounted (cordis waits for every injected service).
 
 ## Usage
 
@@ -82,7 +84,9 @@ The tool `claude_session_import` accepts:
 
 ## Compatibility
 
-DeepSeek Harness is in developer preview — **compatibility-breaking changes are expected**. This plugin targets the `0.1.0-rc.6` npm line (peer ranges use `^0.1.0-rc.6`). If a later rc breaks the client contract (`window.__ModuleLoader__` / slot injection), update the plugin or pin your dsh version.
+DeepSeek Harness is in developer preview — **compatibility-breaking changes are expected**. This plugin targets the `0.2.x` line (peer ranges use `^0.2.2-rc.5`) and is verified against `0.2.2-rc.5`.
+
+`0.2.0` is a breaking release for a breaking DSH: the `apiProxy` service and the `@deepseek-ai/dsh-host-apiproxy` package it came from ended at DSH `0.1.1-rc.2`, so `createSession=true` now drives `ctx.workspaceRegistry.create()` plus `ctx.sessionController.create()` / `.prompt()` in process. The client contract (`window.__ModuleLoader__` and the `conversation.session.header.actions` slot) did not change, so the browser half is untouched. Install `0.1.0` for DSH `0.1.x`; the git tag keeps it.
 
 The import is heuristic: session titles come from Claude's `ai-title` / `summary` rows; the "touched files" list only covers Write/Edit (and Read) tool calls; local-command-mode sessions (mostly command injection) are detected and annotated rather than misread as conversation.
 
@@ -100,6 +104,7 @@ Layout:
 - `lib/index.js` — host half: registers the two agent tools (`defineTool` from `@deepseek-ai/dsh-tools`).
 - `lib/client.js` — client half: the Web GUI dock (loaded via the client runner).
 - `lib/parse.js` — pure-Node Claude Code JSONL parser (no dependencies).
+- `tests/host.test.mjs` — drives the tools through a fake `ctx` to pin the injected-service contract, including `createSession=true`.
 - `cordis.patch.yml` — the bundle patch layer that activates the plugin.
 
 ## License

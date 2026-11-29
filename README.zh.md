@@ -13,7 +13,7 @@
 
 ## 环境要求
 
-- `dsh` ≥ `0.1.0-rc.6`(npm:`npx @deepseek-ai/dsh web`),Node.js ≥ 18
+- `dsh` ≥ `0.2.2-rc.5`(npm:`npx @deepseek-ai/dsh web`),Node.js ≥ 24.9(dsh 运行时本身的要求)
 - 本机装有 Claude Code 且 `~/.claude/projects` 下存在会话(插件在 dsh host 进程里读取它们)
 
 ## 安装
@@ -59,7 +59,9 @@ dsh plugin --profile web add github:changhang155/dsh-plugin-claude-import#<sha>
 
 ### peer 依赖
 
-插件以 `@deepseek-ai/cordis`、`@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-host-apiproxy`、`@deepseek-ai/schemastery` 为 peer,从 dsh 安装目录解析。web profile 已内置这些包;极简 profile 可能需要手动补装或把 dsh 安装目录 `node_modules/@deepseek-ai` 下的对应包软链进来。
+插件以 `@deepseek-ai/cordis`、`@deepseek-ai/dsh-tools`、`@deepseek-ai/schemastery` 为 peer,从 dsh 安装目录解析。web profile 已内置这些包;极简 profile 可能需要手动补装或把 dsh 安装目录 `node_modules/@deepseek-ai` 下的对应包软链进来。
+
+插件还注入 Host 服务 `workspaceRegistry` 与 `sessionController`。它们随 DSH 组合提供,不是可安装的 peer,因此无需额外装包;但如果某个 profile 缺少其中任一服务,cordis 会让插件保持未挂载状态(它会等待所有注入的服务)。
 
 ## 用法
 
@@ -82,7 +84,9 @@ dsh plugin --profile web add github:changhang155/dsh-plugin-claude-import#<sha>
 
 ## 兼容性
 
-DeepSeek Harness 处于 developer preview——**会有破坏性变更**。本插件面向 `0.1.0-rc.6` npm 线(peer 范围 `^0.1.0-rc.6`)。若后续 rc 改变 client 契约(`window.__ModuleLoader__` / slot 注入),需要更新插件或固定 dsh 版本。
+DeepSeek Harness 处于 developer preview——**会有破坏性变更**。本插件面向 `0.2.x` 线(peer 范围 `^0.2.2-rc.5`),已在 `0.2.2-rc.5` 上验证。
+
+`0.2.0` 跟随 DSH 的破坏性变更:`apiProxy` 服务及其来源包 `@deepseek-ai/dsh-host-apiproxy` 停在 DSH `0.1.1-rc.2`,因此 `createSession=true` 改为在进程内调用 `ctx.workspaceRegistry.create()` 与 `ctx.sessionController.create()` / `.prompt()`。client 契约(`window.__ModuleLoader__` 与 `conversation.session.header.actions` slot)未变,浏览器端无需改动。DSH `0.1.x` 请安装 `0.1.0`,git tag 保留该版本。
 
 导入是启发式的:标题取自 Claude 的 `ai-title` / `summary` 行;「动过的文件」只覆盖 Write/Edit(及 Read)工具调用;本地命令模式会话(消息多为命令注入)会被识别并标注,而不是误当对话。
 
@@ -100,6 +104,7 @@ node --check lib/index.js lib/client.js lib/parse.js
 - `lib/index.js` — host 半区:注册两个 agent 工具(`defineTool`,来自 `@deepseek-ai/dsh-tools`)
 - `lib/client.js` — client 半区:Web GUI 入口(由 client runner 加载)
 - `lib/parse.js` — 纯 Node 的 Claude Code JSONL 解析器(零依赖)
+- `tests/host.test.mjs` — 用假 `ctx` 驱动两个工具,锁定注入服务契约(含 `createSession=true`)
 - `cordis.patch.yml` — 激活插件的 bundle patch 层
 
 ## License
