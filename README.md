@@ -100,9 +100,11 @@ operation, only Archive, so deletion is a sequence that uses the Host's own stat
 1. rename the Session to `(deleted)`, so any row still on screen says what it is
 2. archive it — `archiveSession(id, { stopActivity: true })` — the durable archive set that
    removes the row from the visible list and stops running work
-3. remove the log, the projection-cache row, and the Workspace membership
-4. at the next start, unarchive any archived id whose log is gone, so the archived view never
-   offers a deleted Session as restorable
+3. remove the log and the projection-cache row
+
+The plugin never rewrites `workspace.json`: that file belongs to the running registry, and
+editing it behind the Host is how stored state and live state diverge. The archive entry stays
+as a tombstone titled `(deleted)` — it hides the Session and needs no file surgery.
 
 Archiving through the Host before removing files is what keeps a live Session from lingering as
 a ghost row until the next restart. Sessions that belong to no Workspace have

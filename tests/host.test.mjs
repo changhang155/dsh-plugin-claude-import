@@ -292,36 +292,14 @@ hostTest("the delete route removes a session, its cache row, and its membership"
 
     assert.equal(existsSync(path.join(home, "sessions", "--proj--", id)), false);
     assert.equal(existsSync(path.join(home, "storages", "session_projcache", "sessions", `${id}.json`)), false);
+    // membership is the Host's to manage: the plugin must not rewrite that file
     const workspace = JSON.parse(readFileSync(path.join(home, "storages", "workspace.json"), "utf8"));
-    assert.deepEqual(workspace.tables.workspaces.w1.sessionIds, ["session-aaaa"]);
+    assert.deepEqual(workspace.tables.workspaces.w1.sessionIds, [id, "session-aaaa"]);
 
     // a malformed id is refused rather than treated as a path
     const badRes = { statusCode: 0, setHeader() {}, end() {} };
     await route.handler({ method: "POST", async *[Symbol.asyncIterator]() { yield Buffer.from('{"sessionId":"../../etc"}'); } }, badRes);
     assert.equal(badRes.statusCode, 400);
-  } finally {
-    if (previous === undefined) delete process.env.DSH_HOME;
-    else process.env.DSH_HOME = previous;
-    rmSync(home, { recursive: true, force: true });
-  }
-});
-
-hostTest("startup drops archive tombstones whose session log is gone", async () => {
-  const home = mkdtempSync(path.join(os.tmpdir(), "dsh-reconcile-"));
-  const previous = process.env.DSH_HOME;
-  const gone = "session-99999999-8888-7777-6666-555544443333";
-  const kept = "session-12121212-3434-5656-7878-909090909090";
-  try {
-    process.env.DSH_HOME = home;
-    mkdirSync(path.join(home, "sessions", "--proj--", kept), { recursive: true });
-    const unarchived = [];
-    const { ctx } = fakeCtx();
-    ctx.workspaceRegistry.archivedSessionIds = [gone, kept];
-    ctx.workspaceRegistry.unarchiveSession = async (id) => { unarchived.push(id); };
-
-    apply(ctx);
-    await new Promise((r) => setTimeout(r, 10));
-    assert.deepEqual(unarchived, [gone], "only the missing session loses its tombstone");
   } finally {
     if (previous === undefined) delete process.env.DSH_HOME;
     else process.env.DSH_HOME = previous;
