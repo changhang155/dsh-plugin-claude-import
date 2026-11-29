@@ -7,7 +7,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -229,11 +229,11 @@ hostTest("the list route serves selectable sessions for the panel", async () => 
   try {
     const { ctx, routes } = fakeCtx();
     apply(ctx, { projectsRoot: root });
-    assert.equal(routes.length, 1, "one route should be registered");
-    assert.equal(routes[0].path, "/api/claude-import/sessions");
-    assert.equal(routes[0].kind, "exact");
+    const list = routes.find((r) => r.path === "/api/claude-import/sessions");
+    assert.ok(list, "the list route should be registered");
+    assert.equal(list.kind, "exact");
 
-    const response = await routes[0].resource(new Request("http://host/api/claude-import/sessions"));
+    const response = await list.resource(new Request("http://host/api/claude-import/sessions"));
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.ok(Array.isArray(body.sessions));
@@ -245,5 +245,61 @@ hostTest("the list route serves selectable sessions for the panel", async () => 
     assert.equal(row.userMessages, 1);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+hostTest("the delete route removes a session, its cache row, and its membership", async () => {
+  const home = mkdtempSync(path.join(os.tmpdir(), "dsh-delete-"));
+  const previous = process.env.DSH_HOME;
+  const id = "session-11112222-3333-4444-5555-666677778888";
+  try {
+    process.env.DSH_HOME = home;
+    mkdirSync(path.join(home, "sessions", "--proj--", id), { recursive: true });
+    writeFileSync(path.join(home, "sessions", "--proj--", id, "session.v4.jsonl.zstd"), "x");
+    mkdirSync(path.join(home, "storages", "session_projcache", "sessions"), { recursive: true });
+    writeFileSync(path.join(home, "storages", "session_projcache", "sessions", `${id}.json`), "{}");
+    writeFileSync(
+      path.join(home, "storages", "workspace.json"),
+      JSON.stringify({ tables: { workspaces: { w1: { path: "/p", sessionIds: [id, "session-aaaa"] } } } }),
+    );
+
+    const { ctx, routes } = fakeCtx();
+    apply(ctx);
+    const route = routes.find((r) => r.path === "/api/claude-import/delete-session");
+    assert.ok(route, "the delete route should be registered");
+
+    const req = {
+      method: "POST",
+      async *[Symbol.asyncIterator]() {
+        yield Buffer.from(JSON.stringify({ sessionId: id }));
+      },
+    };
+    const res = {
+      statusCode: 0,
+      headers: {},
+      setHeader(name, value) {
+        this.headers[name] = value;
+      },
+      end(body) {
+        this.body = body;
+      },
+    };
+    await route.handler(req, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(JSON.parse(res.body).ok, true);
+
+    assert.equal(existsSync(path.join(home, "sessions", "--proj--", id)), false);
+    assert.equal(existsSync(path.join(home, "storages", "session_projcache", "sessions", `${id}.json`)), false);
+    const workspace = JSON.parse(readFileSync(path.join(home, "storages", "workspace.json"), "utf8"));
+    assert.deepEqual(workspace.tables.workspaces.w1.sessionIds, ["session-aaaa"]);
+
+    // a malformed id is refused rather than treated as a path
+    const badRes = { statusCode: 0, setHeader() {}, end() {} };
+    await route.handler({ method: "POST", async *[Symbol.asyncIterator]() { yield Buffer.from('{"sessionId":"../../etc"}'); } }, badRes);
+    assert.equal(badRes.statusCode, 400);
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previous;
+    rmSync(home, { recursive: true, force: true });
   }
 });

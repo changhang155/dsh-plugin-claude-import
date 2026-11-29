@@ -92,6 +92,14 @@ Point it elsewhere when your sessions live on another machine, in a backup, or o
     projectsRoot: /mnt/backup/claude-projects
 ```
 
+### Delete a DSH session
+
+Right-click any Session in the sidebar and choose **Delete session…**. DSH itself only offers
+Archive (which hides a Session); this removes the log, its projection-cache row, and its
+membership in every Workspace, after a confirmation. Sessions that belong to no Workspace have
+no delete affordance in the UI at all, which is what this covers. The Host route is
+`POST /api/claude-import/delete-session` with `{ sessionId }`.
+
 `claude_session_list` additionally accepts a per-call `projectsRoot`, which overrides the configured value for that call only; `claude_session_import` accepts a literal `.jsonl` path, so a one-off import outside the configured root works without changing configuration.
 
 ## Usage
