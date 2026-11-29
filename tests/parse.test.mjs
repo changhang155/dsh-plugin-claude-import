@@ -179,7 +179,7 @@ test("parseSession: a title never exceeds the sidebar budget", () => {
     ]);
     const info = parseSession(file);
     assert.equal(info.title.length, 120);
-    assert.equal(info.title, "长".repeat(120));
+    assert.ok(info.title.endsWith("…"), "a truncated title should say so");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -214,6 +214,52 @@ test("parseSession: a root-level session falls back to its id", () => {
     ]);
     const info = parseSession(file);
     assert.equal(info.title, "abab4444");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parseSession: a greeting is dropped and the first real sentence wins", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const file = writeSession(root, "-Users-ch-x", "abcd5555.jsonl", [
+      {
+        type: "user",
+        message: { content: "howdy! We have been setting up a cleanroom space. I wanted to split it onto a new thread, so I brought it here." },
+        timestamp: "2026-08-08T10:00:00Z",
+      },
+    ]);
+    const info = parseSession(file);
+    assert.equal(info.title, "We have been setting up a cleanroom space.");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parseSession: a one-word greeting is still a usable title", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const file = writeSession(root, "-Users-ch-x", "abcd6666.jsonl", [
+      { type: "user", message: { content: "hi" }, timestamp: "2026-08-08T10:00:00Z" },
+    ]);
+    assert.equal(parseSession(file).title, "hi");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parseSession: forked-session preamble is stripped from the title", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const file = writeSession(root, "-Users-ch-x", "abcd7777.jsonl", [
+      {
+        type: "user",
+        message: { content: "Task (from the session that started this one): Background (from the session that started this one): Jei directs a small team." },
+        timestamp: "2026-08-09T10:00:00Z",
+      },
+    ]);
+    const info = parseSession(file);
+    assert.equal(info.title, "Jei directs a small team.");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

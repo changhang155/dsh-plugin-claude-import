@@ -51,7 +51,7 @@ function makeFixture() {
 /** A ctx that satisfies the declared injections and records every call. */
 function fakeCtx({ promptFails = false } = {}) {
   const tools = new Map();
-  const calls = { workspaces: [], created: [], prompted: [] };
+  const calls = { workspaces: [], created: [], prompted: [], renamed: [] };
   const ctx = {
     tools: { register: (tool) => tools.set(tool.name, tool) },
     workspaceRegistry: {
@@ -64,6 +64,10 @@ function fakeCtx({ promptFails = false } = {}) {
       create: async (request) => {
         calls.created.push(request);
         return { sessionId: "session-new" };
+      },
+      rename: async (request) => {
+        calls.renamed.push(request);
+        return { title: request.title, seq: 0 };
       },
       prompt: async (request, signal) => {
         calls.prompted.push({ request, signal });
@@ -118,6 +122,9 @@ hostTest("createSession creates the Workspace, the Session, and delivers the see
     assert.deepEqual(calls.workspaces, [project]);
     assert.deepEqual(calls.created, [{ workspaceId: "ws-1" }]);
 
+    assert.equal(calls.renamed.length, 1, "the new session should be named");
+    assert.equal(calls.renamed[0].sessionId, "session-new");
+    assert.ok(calls.renamed[0].title.length > 0);
     assert.equal(calls.prompted.length, 1);
     const { request, signal } = calls.prompted[0];
     assert.equal(request.sessionId, "session-new");
