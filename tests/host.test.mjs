@@ -58,7 +58,7 @@ function fakeCtx({ promptFails = false } = {}) {
     // apply() registers the list route through the connection seam
     inject: (_names, callback) => callback(ctx),
     effect: (fn) => fn(),
-    connection: { fetch: { register: (route) => { routes.push(route); return () => {}; } } },
+    webServer: { register: (route) => { routes.push(route); return () => {}; } },
     workspaceRegistry: {
       create: async (dir) => {
         calls.workspaces.push(dir);
@@ -231,8 +231,9 @@ hostTest("the list route serves selectable sessions for the panel", async () => 
     apply(ctx, { projectsRoot: root });
     assert.equal(routes.length, 1, "one route should be registered");
     assert.equal(routes[0].path, "/api/claude-import/sessions");
+    assert.equal(routes[0].kind, "exact");
 
-    const response = await routes[0].fetch(new Request("http://host/api/claude-import/sessions"));
+    const response = await routes[0].resource(new Request("http://host/api/claude-import/sessions"));
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.ok(Array.isArray(body.sessions));
