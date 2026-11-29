@@ -69,6 +69,10 @@ dsh plugin --profile web add github:changhang155/dsh-plugin-claude-import#<sha>
 |---|---|---|
 | `projectsRoot` | `~/.claude/projects` | 两个工具扫描会话 JSONL 的根目录;开头的 `~` 会被展开。 |
 
+标题按可信度依次取自:Claude Desktop 为该会话记录的真实标题(用 `cliSessionId` 关联
+`claude-code-sessions` 下的 `local_*.json`)、`ai-title` 行、`summary` 行,或去掉问候语与
+fork 前缀后的首条用户消息。仅 CLI 创建的会话没有 Desktop 元数据,只能用后者。
+
 如果会话在另一台机器、备份或挂载盘上,在 bundle patch 里直接指定:
 
 ```yaml

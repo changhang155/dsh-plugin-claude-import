@@ -16,6 +16,7 @@ import path from "node:path";
 import {
   decodeProjectKey,
   defaultProjectsRoot,
+  readLocalTitles,
   resolveProjectsRoot,
   listSessionFiles,
   parseSession,
@@ -260,6 +261,40 @@ test("parseSession: forked-session preamble is stripped from the title", () => {
     ]);
     const info = parseSession(file);
     assert.equal(info.title, "Jei directs a small team.");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parseSession: a Claude Desktop title beats every reconstruction", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const file = writeSession(root, "-Users-ch-x", "abcd8888.jsonl", [
+      { type: "user", message: { content: "howdy! something long enough to be a sentence." }, timestamp: "2026-08-10T10:00:00Z" },
+    ]);
+    const info = parseSession(file, undefined, {
+      localTitles: new Map([["abcd8888", "Expert grouping in MoE design"]]),
+    });
+    assert.equal(info.title, "Expert grouping in MoE design");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("readLocalTitles: reads cliSessionId → title from Desktop metadata", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-claude-meta-"));
+  try {
+    const nested = path.join(root, "ws", "sub");
+    mkdirSync(nested, { recursive: true });
+    writeFileSync(
+      path.join(nested, "local_abc.json"),
+      JSON.stringify({ cliSessionId: "1234abcd-0000", title: "Cleanroom space setup" }),
+    );
+    writeFileSync(path.join(nested, "local_bad.json"), "not json");
+    writeFileSync(path.join(nested, "other.json"), JSON.stringify({ cliSessionId: "x", title: "ignored" }));
+    const titles = readLocalTitles([root]);
+    assert.equal(titles.get("1234abcd-0000"), "Cleanroom space setup");
+    assert.equal(titles.size, 1);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

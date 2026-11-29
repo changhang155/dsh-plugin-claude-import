@@ -69,6 +69,11 @@ It also injects the Host services `workspaceRegistry` and `sessionController`. T
 |---|---|---|
 | `projectsRoot` | `~/.claude/projects` | Root both tools scan for session JSONL. A leading `~` is expanded. |
 
+Titles come from the session itself, best source first: the real title Claude Desktop records
+for that session (joined from `claude-code-sessions/*/local_*.json` by `cliSessionId`), an
+`ai-title` row, a `summary` row, or the first user prompt with greetings and fork preambles
+stripped. CLI-only sessions have no Desktop metadata, so they fall back to the prompt.
+
 Point it elsewhere when your sessions live on another machine, in a backup, or on a mounted drive — the bundle patch takes the value directly:
 
 ```yaml
