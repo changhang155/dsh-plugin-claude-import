@@ -192,3 +192,29 @@ test("resolveProjectsRoot: config value, ~ expansion, and default", () => {
   assert.equal(resolveProjectsRoot("~/backups/claude"), path.join(os.homedir(), "backups", "claude"));
   assert.equal(resolveProjectsRoot("~"), os.homedir());
 });
+
+test("parseSession: a session with nothing typed is named after its directory", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const file = writeSession(root, "-srv-projects-QuantBench", "ffff3333-0000-0000-0000-000000000003.jsonl", [
+      { type: "user", cwd: "/srv/projects/QuantBench", isCompactSummary: true, message: { content: "brief ".repeat(200) }, timestamp: "2026-08-07T10:00:00Z" },
+    ]);
+    const info = parseSession(file);
+    assert.equal(info.title, "QuantBench");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parseSession: a root-level session falls back to its id", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-plugin-test-"));
+  try {
+    const file = writeSession(root, "-", "abab4444-0000-0000-0000-000000000004.jsonl", [
+      { type: "user", cwd: "/", isCompactSummary: true, message: { content: "brief" }, timestamp: "2026-08-07T10:00:00Z" },
+    ]);
+    const info = parseSession(file);
+    assert.equal(info.title, "abab4444");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
